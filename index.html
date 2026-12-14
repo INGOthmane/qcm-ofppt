@@ -93,6 +93,8 @@ textarea{width:100%;min-height:90px;border-radius:8px;border:1.5px solid var(--l
 <h3>Maîtrise par axe</h3>
 <div class="rows" id="byAxe"></div>
 <p class="legend"><b style="background:var(--teal)"></b>questions réussies à la dernière tentative<b style="background:var(--cla)"></b>questions ratées ou passées</p>
+<h3 id="mkTitle">Mes questions marquées à réviser</h3>
+<div id="mkList"></div>
 <h3>Réussite par type de question</h3>
 <div class="rows" id="byType"></div>
 <h3>Parties du cours à revoir en priorité</h3>
@@ -152,7 +154,8 @@ label.o{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.
 label.o:hover{border-color:var(--teal)}label.o input{margin-top:5px;width:18px;height:18px;flex:none}
 label.o b{flex:none;width:1.4em}
 label.o.ok{background:var(--tealb);border-color:var(--teal)}label.o.ko{background:var(--clab);border-color:var(--cla)}
-.skip{margin-top:6px}
+.qa{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.mk{background:transparent;color:var(--cla);border-color:var(--cla)}.mk.on{background:var(--cla);color:#fff}
 .corr{display:none;margin-top:12px;padding:12px 14px;border-left:4px solid var(--teal);background:var(--bg);border-radius:6px;font-size:15px}
 .done .corr{display:block}
 .vd{font-weight:800;font-size:17px;margin-bottom:4px}.vd.p{color:var(--teal)}.vd.m{color:var(--cla)}.vd.z{color:var(--mut)}
@@ -166,13 +169,14 @@ const EMBED=[{"n":1,"titre":"Ingénierie de la métacognition appliquée au gest
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const L='ABCD',TYPES=['Directe','Mise en situation','Chercheur / théorie'];
-const PARTS={p1:[0,10,'Partie 1 (questions 1 à 10)','P1'],p2:[10,20,'Partie 2 (questions 11 à 20)','P2'],all:[0,20,'Série complète (20 questions)','Série']};
+const PARTS={p1:[0,10,'Partie 1 (questions 1 à 10)','P1'],p2:[10,20,'Partie 2 (questions 11 à 20)','P2'],all:[0,20,'Série complète (20 questions)','Série'],rev:[0,0,'Questions marquées à réviser','Révision']};
 let DATA=[],ax=null,part='p1',order=[],cur=0,done=false,mode='one',restoring=false;
 
 /* ---------- état et sauvegarde ---------- */
 const LKEY='qcmofppt3';
 let S={ax:{},last:null};
-function blankAx(){return{u:0,best:{},prog:{},qs:{},hist:[]}}
+function blankAx(){return{u:0,best:{},prog:{},qs:{},hist:[],mk:{}}}
+function MK(n){const a=A(n);return a.mk||(a.mk={})}
 function A(n){return S.ax[n]||(S.ax[n]=blankAx())}
 function loadLocal(){
   try{const r=JSON.parse(localStorage.getItem(LKEY)||'null');if(r&&r.ax)S=r}catch(e){}
@@ -266,7 +270,7 @@ function home(){
     const mast=Object.values(st.qs).filter(q=>q[2]===1).length;
     const btn=p=>{const pi=progInfo(a.n,p);const lab=p==='all'?'Les 20':PARTS[p][3].replace('P','Partie ');return pi&&pi.n<pi.N?`<button class="go" data-go="axe-${a.n}-${p}">Reprendre ${p==='all'?'les 20':lab.toLowerCase()} (${pi.n}/${pi.N})</button>`:`<button class="${p==='all'?'sec':''}" data-go="axe-${a.n}-${p}">${lab}</button>`};
     return `<div class="ax"><div class="no"><span>Axe ${a.n}</span><span>${mast}/20 maîtrisées</span></div><h3>${esc(a.titre)}</h3><div class="mini"><i style="width:${mast*5}%"></i></div><div class="best">${best?'Meilleurs scores : '+best:'Pas encore de série terminée'}</div>
-    <div class="acts">${btn('p1')}${btn('p2')}${btn('all')}</div></div>`}).join('');
+    <div class="acts">${btn('p1')}${btn('p2')}${btn('all')}${(()=>{const k=Object.keys(MK(a.n)).length;const pi=progInfo(a.n,'rev');return k||pi?`<button class="mk on" data-go="axe-${a.n}-rev">★ À réviser (${pi&&pi.n<pi.N?'reprendre '+pi.n+'/'+pi.N:k})</button>`:''})()}</div></div>`}).join('');
 }
 function pct(a,b){return b?Math.round(a*100/b):0}
 function dash(){
@@ -289,6 +293,12 @@ function dash(){
   $('#toReview').innerHTML=P.length?P.map(p=>`<div class="row"><div class="lab">Axe ${p.n} · ${esc(p.t)}<small>${p.qs.length>1?'questions':'question'} ${p.qs.sort((a,b)=>a-b).join(', ')} à retravailler</small></div><div class="track"><i class="r" style="width:${p.qs.length*100/mx}%"></i></div><div class="v"><button class="sec" style="min-height:36px;padding:2px 8px;font-size:14px" data-go="axe-${p.n}-${p.qs.every(x=>x<=10)?'p1':p.qs.every(x=>x>10)?'p2':'all'}">Revoir</button></div></div>`).join(''):'<p class="msg" style="padding:8px 0">Rien à signaler pour l\'instant.</p>';
   H.sort((a,b)=>b.t-a.t);
   $('#hist').innerHTML=H.slice(0,20).map(h=>`<tr><td>${new Date(h.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>Axe ${h.n}</td><td>${PARTS[h.p][3]}</td><td><b>${h.sc}/${h.N}</b></td><td>${h.g}</td><td>${h.b}</td><td>${h.z}</td></tr>`).join('')||'<tr><td colspan="7">Aucune série terminée pour l\'instant.</td></tr>';
+  const mkAx=DATA.filter(a=>Object.keys(MK(a.n)).length);let tot=0;
+  $('#mkList').innerHTML=mkAx.length?mkAx.map(a=>{const ids=Object.keys(MK(a.n)).map(Number).sort((x,y)=>x-y);tot+=ids.length;
+    return `<div class="rows" style="margin-bottom:10px"><div class="row" style="grid-template-columns:minmax(0,1fr) auto"><div class="lab"><b>Axe ${a.n} — ${esc(a.titre)}</b><small>${ids.length} question${ids.length>1?'s':''} marquée${ids.length>1?'s':''}</small></div><button data-go="axe-${a.n}-rev">Réviser</button></div>`+
+    ids.map(i=>`<div class="row" style="grid-template-columns:3.2em minmax(0,1fr) auto"><div class="v" style="text-align:start">Q${i+1}</div><div class="lab">${esc(a.qs[i].stem)}<small>${esc(a.qs[i].cours)}</small></div><button class="mk on" style="min-height:36px;padding:2px 10px;font-size:14px" data-mk="${a.n}-${i}" aria-label="Retirer la question ${i+1} de la liste">✕ Retirer</button></div>`).join('')+'</div>'}).join('')
+    :'<p class="msg">Aucune question marquée. Pendant un QCM, utilisez le bouton « ☆ Marquer à réviser » sous une question pour la retrouver ici.</p>';
+  $('#mkTitle').textContent='Mes questions marquées à réviser'+(tot?` (${tot})`:'');
   ghUI();
   $('#saveInfo').textContent=G.gist?'Votre progression est enregistrée dans ce navigateur et synchronisée avec votre compte GitHub.':db?'Votre progression est enregistrée dans ce navigateur et sur votre compte Claude : vous la retrouvez sur vos autres appareils et dans l\'application installée.':'Votre progression est enregistrée dans ce navigateur. Pour la transférer vers un autre appareil, copiez votre sauvegarde ici puis restaurez-la là-bas.';
 }
@@ -299,7 +309,8 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random
 function start(n,p,fresh){
   ax=DATA.find(a=>a.n===n);if(!ax){home();return}
   part=p;done=false;cur=0;mode='one';const st=A(n);let pr=st.prog[p];
-  if(fresh||!pr){const [a,b]=PARTS[p];let ord=[];for(let i=a;i<b;i++)ord.push([i,fresh?shuffle([0,1,2]):[0,1,2]]);if(fresh)shuffle(ord);
+  if(p==='rev'&&!Object.keys(MK(n)).length&&!pr){go('');return}
+  if(fresh||!pr){const [a,b]=PARTS[p];let ord=[];const idx=p==='rev'?Object.keys(MK(n)).map(Number).sort((x,y)=>x-y):Array.from({length:b-a},(_,k)=>a+k);for(const i of idx)ord.push([i,fresh?shuffle([0,1,2]):[0,1,2]]);if(fresh)shuffle(ord);
     pr=st.prog[p]={ord,ans:{},cur:0,mix:!!fresh,t:Date.now()};}
   order=pr.ord.map(([i,js])=>({i,opts:js.map(j=>{const o=ax.qs[i].opts[j];return{t:o[0],why:o[1],ok:o[2]}})}));
   S.last={n,p,t:Date.now()};touch(n);
@@ -307,10 +318,10 @@ function start(n,p,fresh){
   $('#qt').textContent='Axe '+ax.n+' — '+ax.titre;$('#qs').textContent=PARTS[p][2]+(pr.mix?' · ordre mélangé':'');
   const N=order.length;
   $('#list').innerHTML=order.map((o,k)=>{const q=ax.qs[o.i];
-    let h=`<article class="q" id="q${k}"><div class="meta"><span>Question ${k+1} / ${N} · ${esc(q.type)}</span><span class="pts"></span></div><div class="stem">${esc(q.stem)}</div>`;
+    let h=`<article class="q" id="q${k}"><div class="meta"><span>Question ${k+1} / ${N} · ${esc(q.type)} · réf. Q${o.i+1}</span><span class="pts"></span></div><div class="stem">${esc(q.stem)}</div>`;
     o.opts.forEach((op,j)=>{h+=`<label class="o" data-v="${j}"><input type="radio" name="r${k}" value="${j}"><b>${L[j]}.</b><span>${esc(op.t)}</span></label>`});
     h+=`<label class="o" data-v="3"><input type="radio" name="r${k}" value="3"><b>D.</b><span>Aucune réponse</span></label>`;
-    h+=`<button class="sec skip" data-skip="${k}">Je passe cette question (0 point)</button>`;
+    h+=`<div class="qa"><button class="sec skip" data-skip="${k}">Je passe cette question (0 point)</button>${mkBtn(n,o.i)}</div>`;
     const good=q.dok?'D':L[o.opts.findIndex(x=>x.ok)];
     let c=`<div class="vd"></div><strong>Bonne réponse : ${good}</strong><br>${esc(q.expl)}<ul>`;
     o.opts.forEach((op,j)=>{if(!op.ok)c+=`<li><b>${L[j]}</b> est faux : ${esc(op.why)}</li>`});
@@ -325,6 +336,10 @@ function start(n,p,fresh){
   const firstOpen=order.findIndex((o,k)=>!(k in pr.ans));cur=Math.min(pr.cur||0,N-1);if(cur in pr.ans&&firstOpen>=0)cur=firstOpen;
   setMode('one');upd();
 }
+function mkBtn(n,i){const on=!!MK(n)[i];return `<button class="mk${on?' on':''}" data-mk="${n}-${i}" aria-pressed="${on}">${on?'★ Marquée à réviser':'☆ Marquer à réviser'}</button>`}
+function toggleMk(n,i){const m=MK(n);if(m[i])delete m[i];else m[i]=Date.now();touch(n);
+  document.querySelectorAll(`[data-mk="${n}-${i}"]`).forEach(b=>{const on=!!m[i];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'★ Marquée à réviser':'☆ Marquer à réviser'});
+  if($('#dash').style.display==='block')dash()}
 function setMode(m){mode=m;const l=$('#quiz');l.classList.toggle('one',m==='one');l.classList.toggle('all',m==='all');$('#bMode').textContent=m==='one'?'Tout afficher':'Une par une';show()}
 function show(){document.querySelectorAll('.q').forEach((e,k)=>e.classList.toggle('cur',k===cur));$('#bPrev').disabled=cur===0;$('#bNext').disabled=cur===order.length-1;
   const pr=A(ax.n).prog[part];if(pr&&pr.cur!==cur){pr.cur=cur;touch(ax.n)}}
@@ -350,20 +365,22 @@ function finish(){
   if(done)return;done=true;order.forEach((o,k)=>reveal(k));
   const N=order.length;let g=0,b=0,z=0;order.forEach((o,k)=>{const v=+$('#q'+k).dataset.pts;v===1?g++:v===-1?b++:z++});
   const sc=Math.max(0,g-b);const st=A(ax.n);
-  if(st.best[part]==null||sc>st.best[part])st.best[part]=sc;
+  if(part!=='rev'&&(st.best[part]==null||sc>st.best[part]))st.best[part]=sc;
   st.hist.push({t:Date.now(),p:part,sc,N,g,b,z});if(st.hist.length>40)st.hist=st.hist.slice(-40);
   delete st.prog[part];touch(ax.n);
   const rev={};order.forEach((o,k)=>{if(+$('#q'+k).dataset.pts!==1){const t=ax.qs[o.i].cours.split(' › ')[0];(rev[t]=rev[t]||[]).push(k+1)}});
-  const rv=Object.keys(rev).length?'<p style="margin:8px 0 4px"><b>Parties du cours à revoir en priorité :</b></p><ul>'+Object.keys(rev).sort().map(t=>`<li>${esc(t)} (questions ${rev[t].join(', ')})</li>`).join('')+'</ul>':'<p>Toutes les réponses sont justes. Bravo !</p>';
+  const rvTip=part==='rev'?'<p>Retirez de votre liste les questions que vous maîtrisez maintenant avec le bouton ★ sous chaque question.</p>':'';
+  const rv=rvTip+(Object.keys(rev).length?'<p style="margin:8px 0 4px"><b>Parties du cours à revoir en priorité :</b></p><ul>'+Object.keys(rev).sort().map(t=>`<li>${esc(t)} (questions ${rev[t].join(', ')})</li>`).join('')+'</ul>':'<p>Toutes les réponses sont justes. Bravo !</p>');
   $('#res').innerHTML=`<h2>${sc} / ${N}</h2><div class="kp"><div><strong>${g}</strong>bonnes (+${g})</div><div><strong>${b}</strong>mauvaises (−${b})</div><div><strong>${z}</strong>sans réponse</div><div><strong>${g-b}</strong>score brut</div></div><p style="margin:0;color:var(--mut)">Le score brut est ramené à 0 s'il est négatif. Les corrections restent affichées sous chaque question.</p>${rv}<p class="tools"><button id="bAgain">Refaire avec ordre mélangé</button><button class="sec" id="bToDash">Voir mon tableau de bord</button><button class="sec" data-go="">Retour aux axes</button></p>`;
   $('#res').style.display='block';$('#bEnd').disabled=true;setMode('all');window.scrollTo(0,0);
 }
 
 /* ---------- navigation ---------- */
-function route(){const h=location.hash;const m=/^#axe-(\d+)-(p1|p2|all)$/.exec(h);if(m)start(+m[1],m[2],false);else if(h==='#tableau-de-bord')dash();else home()}
+function route(){const h=location.hash;const m=/^#axe-(\d+)-(p1|p2|all|rev)$/.exec(h);if(m)start(+m[1],m[2],false);else if(h==='#tableau-de-bord')dash();else home()}
 function go(h){if(('#'+h)===location.hash||(!h&&!location.hash))route();else location.hash=h}
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);return}
+  const mk=e.target.closest('[data-mk]');if(mk){const [n,i]=mk.dataset.mk.split('-').map(Number);toggleMk(n,i);return}
   const sk=e.target.closest('[data-skip]');if(sk){reveal(+sk.dataset.skip);upd();return}
   if(e.target.id==='bAgain')start(ax.n,part,true);
   if(e.target.id==='bToDash')go('tableau-de-bord');
