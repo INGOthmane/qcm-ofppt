@@ -99,6 +99,13 @@ textarea{width:100%;min-height:90px;border-radius:8px;border:1.5px solid var(--l
 <div class="rows" id="toReview"></div>
 <h3>Historique des séries terminées</h3>
 <div class="scroll"><table><thead><tr><th>Date</th><th>Axe</th><th>Série</th><th>Score</th><th>Bonnes</th><th>Mauvaises</th><th>Passées</th></tr></thead><tbody id="hist"></tbody></table></div>
+<div id="ghBox">
+<h3>Synchronisation entre téléphone et PC</h3>
+<p class="msg" id="ghInfo">Reliez le site à votre compte GitHub : votre progression est enregistrée dans un gist secret de votre compte et retrouvée sur chaque appareil où vous activez la synchronisation.</p>
+<div id="ghOff"><div class="tools"><input id="ghTok" type="password" autocomplete="off" placeholder="Collez ici votre jeton GitHub (ghp_…)" style="flex:1 1 260px;min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:8px;font-size:16px"><button id="bGhOn">Activer la synchronisation</button></div>
+<p class="msg">Le jeton se crée une seule fois sur <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=QCM%20OFPPT%20synchronisation" style="color:var(--teal)">github.com/settings/tokens</a> (case « gist » seulement). Il reste enregistré sur cet appareil et ne donne accès qu'à vos gists.</p></div>
+<div id="ghOn" hidden class="tools"><button class="sec" id="bGhNow">Synchroniser maintenant</button><button class="sec" id="bGhOff">Désactiver sur cet appareil</button></div>
+</div>
 <h3>Sauvegarde</h3>
 <p class="msg" id="saveInfo"></p>
 <div class="tools"><button class="sec" id="bCopy">Copier ma sauvegarde</button><button class="sec" id="bShowImp">Restaurer une sauvegarde</button><button class="sec" id="bReset">Tout remettre à zéro</button><span class="msg" id="toolMsg"></span></div>
@@ -173,7 +180,7 @@ function loadLocal(){
 }
 function saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify(S))}catch(e){}}
 let db=null,uid=null,pending=new Set(),writing=false,timer=null;
-function touch(n){A(n).u=Date.now();saveLocal();pending.add('axe'+n);pending.add('last');schedule()}
+function touch(n){A(n).u=Date.now();saveLocal();pending.add('axe'+n);pending.add('last');schedule();ghSoon()}
 function schedule(){if(!db)return;clearTimeout(timer);timer=setTimeout(flush,1200)}
 async function flush(){
   if(!db||writing||!pending.size)return;writing=true;
@@ -184,6 +191,38 @@ async function flush(){
   writing=false;if(pending.size)schedule();
 }
 function setSync(t){$('#sync').textContent=t}
+/* ---------- synchronisation GitHub (gist secret) ---------- */
+const IN_CLAUDE=typeof claude!=='undefined';
+const GKEY='qcmofppt_gh',FN='qcm-ofppt-progression.json';
+let G={};try{G=JSON.parse(localStorage.getItem(GKEY)||'{}')||{}}catch(e){G={}}
+function saveG(){try{localStorage.setItem(GKEY,JSON.stringify(G))}catch(e){}}
+async function gh(path,opt={}){const h={'Authorization':'Bearer '+G.token,'Accept':'application/vnd.github+json'};if(opt.body)h['Content-Type']='application/json';
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:h,cache:'no-store'});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return r.json()}
+function merge(r){const ch=[];for(const n in (r&&r.ax)||{}){const v=r.ax[n],loc=S.ax[n];if(v&&(!loc||(v.u||0)>(loc.u||0))){S.ax[n]=v;ch.push(+n)}}
+  if(r&&r.last&&(!S.last||r.last.t>S.last.t)){S.last=r.last;ch.push(0)}return ch}
+let ghBusy=false,ghAgain=false,ghT=null;
+async function ghSync(){
+  if(!G.token||!G.gist)return;if(ghBusy){ghAgain=true;return}ghBusy=true;
+  try{const g=await gh('/gists/'+G.gist);const f=g.files&&g.files[FN];let txt=f?f.content:'{}';if(f&&f.truncated)txt=await (await fetch(f.raw_url,{cache:'no-store'})).text();
+    const r=JSON.parse(txt||'{}');const ch=merge(r);
+    if(ch.length){saveLocal();if($('#quiz').style.display==='block'&&ax&&ch.includes(ax.n))start(ax.n,part,false);else refresh()}
+    const need=Object.keys(S.ax).some(n=>!(r.ax&&r.ax[n])||(S.ax[n].u||0)>(r.ax[n].u||0))||(S.last&&(!r.last||S.last.t>r.last.t));
+    if(need)await gh('/gists/'+G.gist,{method:'PATCH',body:JSON.stringify({files:{[FN]:{content:JSON.stringify(S)}}})});
+    setSync('Synchronisé avec GitHub à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}
+  catch(e){setSync(e.status===401?'Jeton GitHub refusé : réactivez la synchronisation':'Synchronisation impossible pour l\'instant (connexion ?) : progression gardée sur cet appareil')}
+  ghBusy=false;if(ghAgain){ghAgain=false;ghSoon()}
+}
+function ghSoon(){if(!G.gist)return;clearTimeout(ghT);ghT=setTimeout(ghSync,2500)}
+async function ghEnable(tok){
+  G={token:tok.trim()};const m=$('#toolMsg');
+  try{const u=await gh('/user');let id=null;
+    for(let p=1;p<=5&&!id;p++){const l=await gh('/gists?per_page=100&page='+p);const f=l.find(x=>x.files&&x.files[FN]);if(f)id=f.id;if(l.length<100)break}
+    if(!id){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Progression QCM concours de promotion OFPPT',public:false,files:{[FN]:{content:JSON.stringify(S)}}})});id=c.id}
+    G.gist=id;G.login=u.login;saveG();await ghSync();ghUI();m.textContent='Synchronisation activée pour le compte '+u.login+'.';dash()}
+  catch(e){G={};saveG();ghUI();m.textContent=e.status===401?'Jeton refusé par GitHub. Vérifiez-le et recommencez.':e.status===403||e.status===404?'Ce jeton n\'a pas le droit « gist ». Créez-en un avec la case « gist » cochée.':'Connexion à GitHub impossible. Vérifiez votre connexion internet.'}
+}
+function ghUI(){const box=$('#ghBox');if(!box)return;box.hidden=IN_CLAUDE;const on=!!G.gist;$('#ghOff').hidden=on;$('#ghOn').hidden=!on;
+  $('#ghInfo').textContent=on?`Synchronisation active avec le compte GitHub ${G.login||''}. Sur votre autre appareil, ouvrez ce site, puis Tableau de bord, et collez le même jeton.`:'Reliez le site à votre compte GitHub : votre progression est enregistrée dans un gist secret de votre compte et retrouvée sur chaque appareil où vous activez la synchronisation.'}
 async function connect(){
   if(typeof claude==='undefined'||!claude.use)return;
   try{
@@ -250,7 +289,8 @@ function dash(){
   $('#toReview').innerHTML=P.length?P.map(p=>`<div class="row"><div class="lab">Axe ${p.n} · ${esc(p.t)}<small>${p.qs.length>1?'questions':'question'} ${p.qs.sort((a,b)=>a-b).join(', ')} à retravailler</small></div><div class="track"><i class="r" style="width:${p.qs.length*100/mx}%"></i></div><div class="v"><button class="sec" style="min-height:36px;padding:2px 8px;font-size:14px" data-go="axe-${p.n}-${p.qs.every(x=>x<=10)?'p1':p.qs.every(x=>x>10)?'p2':'all'}">Revoir</button></div></div>`).join(''):'<p class="msg" style="padding:8px 0">Rien à signaler pour l\'instant.</p>';
   H.sort((a,b)=>b.t-a.t);
   $('#hist').innerHTML=H.slice(0,20).map(h=>`<tr><td>${new Date(h.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>Axe ${h.n}</td><td>${PARTS[h.p][3]}</td><td><b>${h.sc}/${h.N}</b></td><td>${h.g}</td><td>${h.b}</td><td>${h.z}</td></tr>`).join('')||'<tr><td colspan="7">Aucune série terminée pour l\'instant.</td></tr>';
-  $('#saveInfo').textContent=db?'Votre progression est enregistrée dans ce navigateur et sur votre compte Claude : vous la retrouvez sur vos autres appareils et dans l\'application installée.':'Votre progression est enregistrée dans ce navigateur. Pour la transférer vers un autre appareil, copiez votre sauvegarde ici puis restaurez-la là-bas.';
+  ghUI();
+  $('#saveInfo').textContent=G.gist?'Votre progression est enregistrée dans ce navigateur et synchronisée avec votre compte GitHub.':db?'Votre progression est enregistrée dans ce navigateur et sur votre compte Claude : vous la retrouvez sur vos autres appareils et dans l\'application installée.':'Votre progression est enregistrée dans ce navigateur. Pour la transférer vers un autre appareil, copiez votre sauvegarde ici puis restaurez-la là-bas.';
 }
 function refresh(){if($('#home').style.display==='block')home();else if($('#dash').style.display==='block')dash()}
 
@@ -338,14 +378,18 @@ $('#bRst').onclick=()=>start(ax.n,part,true);
 function twice(btn,label,fn){if(btn.dataset.c!=='1'){const o=btn.textContent;btn.dataset.c='1';btn.textContent=label;setTimeout(()=>{btn.dataset.c='';btn.textContent=o},4000);return}btn.dataset.c='';fn()}
 $('#bEnd').onclick=()=>{const r=order.filter((o,k)=>!$('#q'+k).classList.contains('done')).length;if(!r){finish();return}
   twice($('#bEnd'),`Confirmer (${r} non traitée${r>1?'s':''} = 0)`,()=>{$('#bEnd').textContent='Terminer';finish()})};
+$('#bGhOn').onclick=()=>{const t=$('#ghTok').value;if(!t.trim()){$('#toolMsg').textContent='Collez d\'abord votre jeton GitHub.';return}$('#toolMsg').textContent='Connexion à GitHub…';ghEnable(t)};
+$('#bGhNow').onclick=()=>ghSync();
+$('#bGhOff').onclick=()=>{G={};saveG();ghUI();setSync('Progression enregistrée sur cet appareil');$('#toolMsg').textContent='Synchronisation désactivée sur cet appareil (vos données restent dans le gist).';dash()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ghSync()});
 $('#bCopy').onclick=()=>{const t=btoa(unescape(encodeURIComponent(JSON.stringify(S))));navigator.clipboard.writeText(t).then(()=>$('#toolMsg').textContent='Sauvegarde copiée. Collez-la dans « Restaurer » sur l\'autre appareil.',()=>{$('#imp').hidden=false;$('#impTxt').value=t;$('#toolMsg').textContent='Copie automatique refusée : sélectionnez le texte ci-dessous et copiez-le.'})};
 $('#bShowImp').onclick=()=>{$('#imp').hidden=false;$('#impTxt').value='';$('#impTxt').focus()};
-$('#bImp').onclick=()=>{try{const v=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!v||!v.ax)throw 0;S=v;for(const n in S.ax)S.ax[n].u=Date.now(),pending.add('axe'+n);pending.add('last');saveLocal();schedule();$('#imp').hidden=true;$('#toolMsg').textContent='Sauvegarde restaurée.';dash()}catch(e){$('#toolMsg').textContent='Texte de sauvegarde invalide.'}};
-$('#bReset').onclick=()=>twice($('#bReset'),'Confirmer : tout effacer',()=>{for(const n in S.ax){S.ax[n]=blankAx();S.ax[n].u=Date.now();pending.add('axe'+n)}S.last=null;pending.add('last');saveLocal();schedule();$('#toolMsg').textContent='Progression remise à zéro.';dash()});
+$('#bImp').onclick=()=>{try{const v=JSON.parse(decodeURIComponent(escape(atob($('#impTxt').value.trim()))));if(!v||!v.ax)throw 0;S=v;for(const n in S.ax)S.ax[n].u=Date.now(),pending.add('axe'+n);pending.add('last');saveLocal();schedule();ghSoon();$('#imp').hidden=true;$('#toolMsg').textContent='Sauvegarde restaurée.';dash()}catch(e){$('#toolMsg').textContent='Texte de sauvegarde invalide.'}};
+$('#bReset').onclick=()=>twice($('#bReset'),'Confirmer : tout effacer',()=>{for(const n in S.ax){S.ax[n]=blankAx();S.ax[n].u=Date.now();pending.add('axe'+n)}S.last=null;pending.add('last');saveLocal();schedule();ghSoon();$('#toolMsg').textContent='Progression remise à zéro.';dash()});
 document.addEventListener('keydown',e=>{if($('#quiz').style.display!=='block'||mode!=='one'||e.target.matches('input,textarea'))return;if(e.key==='ArrowRight')$('#bNext').click();if(e.key==='ArrowLeft')$('#bPrev').click()});
 window.addEventListener('hashchange',route);
 loadLocal();
-const ready=d=>{DATA=d;route();connect();setupInstall()};
+const ready=d=>{DATA=d;route();connect();setupInstall();if(G.gist){setSync('Synchronisation…');ghSync()}};
 if(EMBED)ready(EMBED);else fetch('data.json').then(r=>r.json()).then(ready).catch(()=>{$('#axes').innerHTML='<p>Impossible de charger les questions. Rechargez la page.</p>'});
 }
 </script>
