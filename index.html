@@ -37,7 +37,7 @@ main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 <header class="top"><div class="in">
 <div><h1>QCM du concours de promotion</h1><p>12 axes, 240 questions avancées. Correction immédiate, reprise là où vous vous êtes arrêté, suivi de votre travail.</p>
 <div class="rule"><span>Bonne +1</span><span>Mauvaise −1</span><span>Sans réponse 0</span></div></div>
-<div><div class="tabs"><button id="tHome" class="on">Axes</button><button id="tAudio">Formation audio</button><button id="tDash">Tableau de bord</button><button id="tInst" hidden>Installer sur mon PC</button></div><div class="sync" id="sync">Progression enregistrée sur cet appareil</div></div>
+<div><div class="tabs"><button id="tHome" class="on">Axes</button><button id="tAudio">Formation audio</button><button id="tConc">Concours blanc</button><button id="tDash">Tableau de bord</button><button id="tInst" hidden>Installer sur mon PC</button></div><div class="sync" id="sync">Progression enregistrée sur cet appareil</div></div>
 </div></header>
 <main>
 <style>
@@ -525,7 +525,7 @@ function episode(n){
 function epVerUI(){const a=AXD(epN);$('#epChapT').textContent=`Chapitres · ${VN[epV].toLowerCase()}`;
   $('#epChap').innerHTML=VD(a,epV).chap.map((c,k)=>`<button class="chap" data-t="${c.t}" data-k="${k}"><b>${fmt(c.t)}</b><span>${esc(c.titre)}</span></button>`).join('');
   document.querySelectorAll('[data-ver]').forEach(b=>{b.classList.toggle('on',b.dataset.ver===epV);b.setAttribute('aria-pressed',b.dataset.ver===epV)});
-  $('#plDl').href=AUDIO_BASE+fileOf(epN,epV);$('#plDl').setAttribute('download',fileOf(epN,epV))}
+  $('#plDl').hidden=IN_CLAUDE;$('#plDl').href=AUDIO_BASE+fileOf(epN,epV);$('#plDl').setAttribute('download',fileOf(epN,epV))}
 function epProg(){if(!epN)return;const a=AXD(epN);
   $('#epProg').innerHTML=['x','c'].filter(v=>hasV(a,v)).map(v=>{const u=AUr(epN,v);const d=u.d||VD(a,v).duree;
     return `<p style="margin:0 0 6px"><b>${VN[v]}</b> ${stBadge(u.st||0)} <span class="best">${u.st===2?'écoutée en entier':u.st===1?'position : '+fmt(u.p)+' sur '+fmt(d):'pas encore écoutée'}</span></p><div class="mini" style="margin-bottom:12px"><i style="width:${vPct(epN,v)}%"></i></div>`}).join('')}
@@ -570,7 +570,7 @@ document.addEventListener('click',e=>{
   if(e.target.id==='bToDash')go('tableau-de-bord');
 });
 document.addEventListener('change',e=>{if(e.target.matches('.q input[type=radio]')){reveal(+e.target.name.slice(1));upd()}});
-$('#tHome').onclick=()=>go('');$('#tAudio').onclick=()=>go('formation-audio');$('#tDash').onclick=()=>go('tableau-de-bord');
+$('#tHome').onclick=()=>go('');$('#tAudio').onclick=()=>go('formation-audio');$('#tConc').onclick=()=>{const u=/github\.io$/.test(location.hostname)?'concours.html':'https://ingothmane.github.io/qcm-ofppt/concours.html';if(IN_CLAUDE)window.open(u,'_blank','noopener');else location.href=u};$('#tDash').onclick=()=>go('tableau-de-bord');
 $('#bHome').onclick=()=>go('');
 $('#bMode').onclick=()=>setMode(mode==='one'?'all':'one');
 $('#bPrev').onclick=()=>{if(cur>0){cur--;show();window.scrollTo(0,0)}};
