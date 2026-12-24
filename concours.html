@@ -33,6 +33,7 @@ select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);bac
 .tb{height:10px;border-radius:6px;background:var(--bd);overflow:hidden;margin:4px 0 2px}.tb i{display:block;height:100%}
 .chip{display:inline-block;padding:6px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--card);margin:3px 3px 3px 0;cursor:pointer}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .tag{font-size:.78rem;padding:2px 8px;border-radius:99px;background:var(--acs);color:var(--ac)}
+.mode{display:block;width:100%;text-align:left;background:var(--card);border:1.5px solid var(--bd);border-radius:10px;padding:11px 12px;margin:8px 0;cursor:pointer;color:var(--tx);font:inherit}.mode span{display:block;margin-top:2px}.mode.on{border-color:var(--ac);background:var(--acs)}
 .note{border-left:4px solid var(--wa);background:var(--was);padding:8px 10px;border-radius:6px;margin:8px 0;font-size:.93rem}
 .ex{border-left:4px solid var(--ac);background:var(--acs);padding:8px 10px;border-radius:6px;margin:8px 0;font-size:.93rem}
 </style>
@@ -52,12 +53,12 @@ function hist(){try{return JSON.parse(localStorage.getItem("cf_hist")||"[]")}cat
 function saveH(h){try{localStorage.setItem("cf_hist",JSON.stringify(h.slice(0,8)))}catch(e){}}
 function home(){view="home";clearInterval(tm);const h=hist();
 app.innerHTML=`<p style="margin:4px 0 8px"><a href="./" style="color:var(--ac);font-weight:600;text-decoration:none">← Retour au site QCM (12 axes et formation audio)</a></p><h1>🎓 Concours Formateur</h1><p class="mu">${BANK.length} questions · ${BANK.filter(b=>b.src=="x").length} inédites de niveau expert+++++ · corrigé et interprétation après l’épreuve</p>
-<div class="card"><label for="md"><b>Choisir l’épreuve</b></label><select id="md">${Object.entries(MODES).map(([k,m])=>`<option value="${k}">${m.n}</option>`).join("")}</select><p class="mu" id="dd"></p>
+<div class="card"><b>Choisir l’épreuve (4 modes)</b><input type="hidden" id="md" value="mix"><div role="radiogroup" aria-label="Mode d’épreuve">${Object.entries(MODES).map(([k,m],i)=>`<button class="mode${k=="mix"?" on":""}" role="radio" aria-checked="${k=="mix"}" data-k="${k}"><b>${i+1}. ${esc(m.n)}</b><span class="mu">${esc(m.d)}</span></button>`).join("")}</div>
 <div id="thw" hidden><label for="tsel"><b>Thème</b></label><select id="tsel">${Object.entries(TH).map(([k,v])=>`<option value="${k}">${k}. ${esc(v)}</option>`).join("")}</select></div>
 <div class="note"><b>Barème :</b> +1 bonne réponse · <b>−1 mauvaise réponse</b> · 0 sans réponse. Une réponse peut être décochée en touchant à nouveau l’option. Le chronomètre clôture l’épreuve automatiquement.</div>
 <button class="btn w" id="go">Commencer</button></div>
 ${h.length?`<h2>Derniers résultats</h2>${h.map(x=>`<div class="card mu">${esc(x.d)} · ${esc(x.m)} · <b>${x.b}/${x.n}</b> (note ${x.r}/20)</div>`).join("")}`:""}`;
-const up=()=>{const m=MODES[$("#md").value];$("#dd").textContent=m.d;$("#thw").hidden=$("#md").value!="th"};
+const up=()=>{$("#thw").hidden=$("#md").value!="th"};app.querySelectorAll(".mode").forEach(x=>x.onclick=()=>{$("#md").value=x.dataset.k;app.querySelectorAll(".mode").forEach(y=>{y.classList.toggle("on",y===x);y.setAttribute("aria-checked",y===x)});up()});
 $("#md").onchange=up;up();$("#go").onclick=()=>start($("#md").value,+$("#tsel").value)}
 function start(k,t){let qs;
 if(k=="mix"){const s4=shuf(BANK.filter(b=>b.src=="s4")).slice(0,76);qs=shuf([...s4,...BANK.filter(b=>b.src=="x")])}
